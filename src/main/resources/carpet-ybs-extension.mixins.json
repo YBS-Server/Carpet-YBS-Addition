@@ -4,9 +4,9 @@
   "package": "carpet_ybs_extension.mixins",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "Villager_aiMixin",
-    "PiglinMixin",
-    "ZombifiedPiglinMixin"
+    "rule.villager_ai.Villager_aiMixin",
+    "rule.mobPiglinNeutralizer.PiglinMixin",
+    "rule.mobPiglinNeutralizer.ZombifiedPiglinMixin"
   ],
   "client": [
   ],

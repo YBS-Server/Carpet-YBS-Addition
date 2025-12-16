@@ -1,38 +1,57 @@
+/*
+ * This file is part of the Carpet YBS Extension project, licensed under the
+ * GNU Lesser General Public License v3.0
+ *
+ * Copyright (C) 2025  Fallen_Breath and contributors
+ *
+ * Carpet YBS Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Carpet YBS Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with Carpet YBS Extension.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package carpet_ybs_extension;
 
-import carpet.settings.Rule;
+import carpet.api.settings.Rule;
 
 /**
  * 这个类包含的设置独立于carpet.conf管理
  */
 public class YBSOwnSettings {
     @Rule(
-        desc = "YBS扩展总控开关(开启后可使用各子功能，关闭后所有子功能均无效)",
-        category = {"ybs", "core"}
+        categories = {"ybs", "core"}
     )
     public static boolean ybsMasterSwitch = false;
     
-    @Rule(
-        desc = "村民AI优化和行为调整(开启后村民不会随机游走，但会禁用交易功能和袭击机制)",
-        category = {"villagers", "ybs"}
-    )
-    public static boolean VilliagerBrainCut = false;
+    public enum VillagerOptimizationMode {
+        /** 关闭村民优化 */
+        FALSE,
+        /** 仅保留刷铁塔功能(睡觉) */
+        ONLY_IRON_FARM,
+        /** 村民交易+刷铁塔(睡觉) */
+        TRADE_IRON_FARM
+    }
     
     @Rule(
-        desc = "禁用村民所有移动功能(默认关闭，需要通过指令开启，开启后会禁用村民随机游走等移动AI，但不会禁用夜间寻床的功能)",
-        category = {"villagers", "ybs"}
+        categories = {"villagers", "ybs"}
     )
-    public static boolean disableVillagerMovement = false;
+    public static VillagerOptimizationMode villagerOptimization = VillagerOptimizationMode.FALSE;
     
     @Rule(
-        desc = "猪灵(piglin)及僵尸猪灵(zombified_piglin)特性阉割(开启后只保留针对海龟蛋(turtle_egg)的寻路功能，移除其他所有特性)",
-        category = {"mobs", "ybs"}
+        categories = {"mobs", "ybs"}
     )
     public static boolean mobPiglinNeutralizer = false;
     
     @Rule(
-        desc = "调试模式",
-        category = {"debug", "ybs"}
+        categories = {"debug", "ybs"}
     )
     public static boolean debugMode = false;
 }

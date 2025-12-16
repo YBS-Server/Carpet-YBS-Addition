@@ -1,3 +1,23 @@
+/*
+ * This file is part of the Carpet YBS Extension project, licensed under the
+ * GNU Lesser General Public License v3.0
+ *
+ * Copyright (C) 2025  Fallen_Breath and contributors
+ *
+ * Carpet YBS Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Carpet YBS Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with Carpet YBS Extension.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package carpet_ybs_extension;
 
 import carpet.utils.Messenger;
@@ -18,30 +38,28 @@ public class YBSAdditionCommand {
         Messenger.m(source, "r 总控开关: " + YBSOwnSettings.ybsMasterSwitch + " (关闭状态下所有子功能均无效)");
         Messenger.m(source, "w 通过/carpet命令管理的设置:");
         Messenger.m(source, "w  - 村民识别床距离: " + YBSSimpleSettings.villagerBedSearchDistance);
-        Messenger.m(source, "w  - 村民只能乘坐矿车: " + YBSSimpleSettings.VilliagerCanOnlyRideMinecart);
         Messenger.m(source, "w  - 优化铁傀儡生成: " + YBSSimpleSettings.optimizedIronGolemSpawning);
-        Messenger.m(source, "w  - 只保留基本村民功能: " + YBSSimpleSettings.villagerBasicFunctionOnly);
         Messenger.m(source, "w 独立管理的设置:");
-        Messenger.m(source, "w  - 村民AI优化: " + YBSOwnSettings.VilliagerBrainCut);
-        Messenger.m(source, "w  - 禁用村民移动功能: " + YBSOwnSettings.disableVillagerMovement);
+        Messenger.m(source, "w  - 村民AI优化模式: " + YBSOwnSettings.villagerOptimization);
         Messenger.m(source, "w  - 猪灵(piglin)及僵尸猪灵(zombified_piglin)特性阉割: " + YBSOwnSettings.mobPiglinNeutralizer);
         Messenger.m(source, "w  - 调试模式: " + YBSOwnSettings.debugMode);
         
         // 添加中文提示和注意事项
-        Messenger.m(source, "g 当前村民AI优化特性已" + (YBSOwnSettings.VilliagerBrainCut ? "开启" : "关闭"));
-        if (YBSOwnSettings.VilliagerBrainCut) {
-            Messenger.m(source, "g 已修改的特性：优化村民寻路算法、简化村民决策逻辑、减少村民行为计算消耗");
-            Messenger.m(source, "r 注意：开启此特性后，村民交易功能和袭击相关机制将无法使用");
-        } else {
-            Messenger.m(source, "g 当前特性：村民保持原版行为，可正常进行交易和参与袭击事件");
-        };
-        
-        // 基本村民功能模式提示
-        if (YBSSimpleSettings.villagerBasicFunctionOnly) {
-            Messenger.m(source, "y 除上下矿车、优化铁傀儡生成、识别床距离、村民随机游走功能保留外，其余功能将暂时不可用（除用烈焰棒绑定村民与床的规则）");
-        } else {
-            Messenger.m(source, "g 村民功能未受限，所有功能均可正常使用");
-        };
+        Messenger.m(source, "g 当前村民AI优化模式: " + YBSOwnSettings.villagerOptimization);
+        switch (YBSOwnSettings.villagerOptimization) {
+            case TRADE_IRON_FARM:
+                Messenger.m(source, "g 已修改的特性：村民交易+刷铁塔(睡觉)");
+                Messenger.m(source, "g 仅保留：村民交易补货、夜晚睡觉(保证刷铁塔运行)");
+                break;
+            case ONLY_IRON_FARM:
+                Messenger.m(source, "g 已修改的特性：仅刷铁塔(睡觉)");
+                Messenger.m(source, "g 仅保留：夜晚睡觉(保证刷铁塔运行)");
+                break;
+            case FALSE:
+            default:
+                Messenger.m(source, "g 当前特性：村民保持原版行为");
+                break;
+        }
         
         // 猪灵(piglin)及僵尸猪灵(zombified_piglin)特性阉割模式提示
         if (YBSOwnSettings.mobPiglinNeutralizer) {

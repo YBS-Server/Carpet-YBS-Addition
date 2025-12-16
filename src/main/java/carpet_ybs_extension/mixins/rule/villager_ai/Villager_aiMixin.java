@@ -1,8 +1,27 @@
-package carpet_ybs_extension.mixins;
+/*
+ * This file is part of the Carpet YBS Extension project, licensed under the
+ * GNU Lesser General Public License v3.0
+ *
+ * Copyright (C) 2025  Fallen_Breath and contributors
+ *
+ * Carpet YBS Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Carpet YBS Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with Carpet YBS Extension.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-import carpet_ybs_extension.YBSSimpleSettings;
-import carpet_ybs_extension.VillagerBedBinder;
+package carpet_ybs_extension.mixins.rule.villager_ai;
+
 import carpet_ybs_extension.YBSOwnSettings;
+import carpet_ybs_extension.YBSSimpleSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -11,22 +30,20 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.npc.Villager;
+//#if MC <= 12111
+//$$ import net.minecraft.world.entity.npc.Villager;
+//#else
+import net.minecraft.world.entity.npc.villager.Villager;
+//#endif
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
-import net.minecraft.world.entity.vehicle.Minecart;
-import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.BedItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -84,7 +101,7 @@ public class Villager_aiMixin {
         return false;
     }
     
-    // 注入到tick方法中，处理铁傀儡生成和禁用村民移动AI
+    // 注入到tick方法中，处理铁傀儡生成和村民AI优化
     @Inject(method = "tick", at = @At("HEAD"), remap = true)
     private void onTick(CallbackInfo ci) {
         try {
@@ -95,23 +112,34 @@ public class Villager_aiMixin {
             Villager villager = (Villager)(Object)this;
             Level level = villager.level();
             
-            // 如果启用了禁用村民移动功能，则清除村民的移动目标和导航路径
-            // 但保留夜晚寻床睡觉的能力
-            if (YBSOwnSettings.disableVillagerMovement && level instanceof ServerLevel serverLevel) {
-                // 检查是否是夜晚且村民可能需要去睡觉
+            // 处理村民AI优化
+            if (level instanceof ServerLevel serverLevel) {
                 long dayTime = serverLevel.getDayTime() % 24000;
                 boolean isNight = dayTime > 12541 && dayTime < 23458;
                 
-                // 检查村民是否有绑定的床
-                UUID villagerUUID = villager.getUUID();
-                boolean hasBoundBed = villagerBedBindings.containsKey(villagerUUID);
-                
-                // 如果不是夜晚或者村民没有绑定的床，则阻止移动
-                if (!isNight || !hasBoundBed || villager.isSleeping()) {
-                    villager.getNavigation().stop();
-                    // 阻止村民的移动
-                    villager.setNoActionTime(200); // 设置较长的无动作时间
-                    villager.setDeltaMovement(0, 0, 0); // 重置移动速度
+                // 根据优化模式处理村民行为
+                switch (YBSOwnSettings.villagerOptimization) {
+                    case TRADE_IRON_FARM:
+                        // 村民交易+刷铁塔(睡觉)模式
+                        // 保留交易功能和夜晚睡觉
+                        // 阻止除了交易和睡觉外的其他移动
+                        if (!isNight || villager.isSleeping() || !villagerBedBindings.containsKey(villager.getUUID())) {
+                            villager.getNavigation().stop();
+                            villager.setNoActionTime(200);
+                            villager.setDeltaMovement(0, 0, 0);
+                        }
+                        break;
+                    case ONLY_IRON_FARM:
+                        // 仅刷铁塔(睡觉)模式
+                        // 只保留夜晚睡觉功能，移除其他所有AI行为
+                        villager.getNavigation().stop();
+                        villager.setNoActionTime(200);
+                        villager.setDeltaMovement(0, 0, 0);
+                        break;
+                    case FALSE:
+                    default:
+                        // 关闭优化，保持默认行为
+                        break;
                 }
             }
             
@@ -213,8 +241,8 @@ public class Villager_aiMixin {
                             BlockPos blockPos = BlockPos.containing(currentPos);
                             
                             // 检查方块是否在世界边界内
-                            if (blockPos.getY() < serverLevel.getMinBuildHeight() || 
-                                blockPos.getY() > serverLevel.getMaxBuildHeight()) {
+                            if (blockPos.getY() < serverLevel.getMinY() || 
+                                blockPos.getY() > serverLevel.getMaxY()) {
                                 continue;
                             }
                             
@@ -304,80 +332,42 @@ public class Villager_aiMixin {
                 }
             }
             
-            // 在基本功能模式下，只允许指定的功能
-            if (YBSSimpleSettings.villagerBasicFunctionOnly) {
-                // 保留功能1：床搜索距离显示
-                if (itemStack.getItem() instanceof BedItem && YBSSimpleSettings.villagerBedSearchDistance > 0) {
-                    Villager villager = (Villager)(Object)this;
-                    Level level = villager.level();
-                    
-                    if (level instanceof ServerLevel serverLevel) {
-                        try {
-                            int searchDistance = Math.min(128, YBSSimpleSettings.villagerBedSearchDistance); // 限制最大距离
-                            BlockPos villagerPos = villager.blockPosition();
-                            
-                            // 在村民周围显示搜索范围的粒子
-                            for (int x = -searchDistance; x <= searchDistance; x += 4) {
-                                for (int z = -searchDistance; z <= searchDistance; z += 4) {
-                                    BlockPos particlePos = villagerPos.offset(x, 1, z);
-                                    // 确保粒子位置在世界边界内
-                                    if (particlePos.getY() >= serverLevel.getMinBuildHeight() && 
-                                        particlePos.getY() <= serverLevel.getMaxBuildHeight()) {
-                                        serverLevel.sendParticles(
-                                                new BlockParticleOption(ParticleTypes.BLOCK_MARKER, Blocks.WHITE_BED.defaultBlockState()),
-                                                particlePos.getX() + 0.5D, particlePos.getY() + 0.5D, particlePos.getZ() + 0.5D,
-                                                1, 0.0D, 0.0D, 0.0D, 0.0D
-                                        );
-                                        // 向玩家显示中文提示
-                                        if (player instanceof ServerPlayer serverPlayer) {
-                                            serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal("已显示村民的床搜索范围"), true);
-                                        }
+            // 当玩家手持床右击村民时，会显示搜索范围的粒子效果，直观展示设置的距离
+            if (itemStack.getItem() instanceof BedItem && YBSSimpleSettings.villagerBedSearchDistance > 0) {
+                Villager villager = (Villager)(Object)this;
+                Level level = villager.level();
+                
+                if (level instanceof ServerLevel serverLevel) {
+                    try {
+                        int searchDistance = Math.min(128, YBSSimpleSettings.villagerBedSearchDistance); // 限制最大距离
+                        BlockPos villagerPos = villager.blockPosition();
+                        
+                        // 在村民周围显示搜索范围的粒子
+                        for (int x = -searchDistance; x <= searchDistance; x += 4) {
+                            for (int z = -searchDistance; z <= searchDistance; z += 4) {
+                                BlockPos particlePos = villagerPos.offset(x, 1, z);
+                                // 确保粒子位置在世界边界内
+                                if (particlePos.getY() >= serverLevel.getMinY() && 
+                                    particlePos.getY() <= serverLevel.getMaxY()) {
+                                    serverLevel.sendParticles(
+                                            new BlockParticleOption(ParticleTypes.BLOCK_MARKER, Blocks.WHITE_BED.defaultBlockState()),
+                                            particlePos.getX() + 0.5D, particlePos.getY() + 0.5D, particlePos.getZ() + 0.5D,
+                                            1, 0.0D, 0.0D, 0.0D, 0.0D
+                                    );
+                                    // 向玩家显示中文提示
+                                    if (player instanceof ServerPlayer serverPlayer) {
+                                        serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal("已显示村民的床搜索范围"), true);
                                     }
                                 }
                             }
-                        } catch (Exception e) {
-                            LOGGER.warning("Error spawning bed particles: " + e.getMessage());
                         }
+                    } catch (Exception e) {
+                        LOGGER.warning("Error spawning bed particles: " + e.getMessage());
                     }
-                    
-                    // 不要取消原始行为，只添加额外功能
-                    cir.setReturnValue(InteractionResult.SUCCESS);
                 }
-            } else {
-                // 正常模式下的所有功能
-                // 当玩家手持床右击村民时，会显示搜索范围的粒子效果，直观展示设置的距离
-                if (itemStack.getItem() instanceof BedItem && YBSSimpleSettings.villagerBedSearchDistance > 0) {
-                    Villager villager = (Villager)(Object)this;
-                    Level level = villager.level();
-                    
-                    if (level instanceof ServerLevel serverLevel) {
-                        try {
-                            int searchDistance = Math.min(128, YBSSimpleSettings.villagerBedSearchDistance); // 限制最大距离
-                            BlockPos villagerPos = villager.blockPosition();
-                            
-                            // 在村民周围显示搜索范围的粒子
-                            for (int x = -searchDistance; x <= searchDistance; x += 4) {
-                                for (int z = -searchDistance; z <= searchDistance; z += 4) {
-                                    BlockPos particlePos = villagerPos.offset(x, 1, z);
-                                    // 确保粒子位置在世界边界内
-                                    if (particlePos.getY() >= serverLevel.getMinBuildHeight() && 
-                                        particlePos.getY() <= serverLevel.getMaxBuildHeight()) {
-                                        serverLevel.sendParticles(
-                                                new BlockParticleOption(ParticleTypes.BLOCK_MARKER, Blocks.WHITE_BED.defaultBlockState()),
-                                                particlePos.getX() + 0.5D, particlePos.getY() + 0.5D, particlePos.getZ() + 0.5D,
-                                                1, 0.0D, 0.0D, 0.0D, 0.0D
-                                        );
-                                    }
-                                }
-                            }
-                        } catch (Exception e) {
-                            LOGGER.warning("Error spawning bed particles: " + e.getMessage());
-                        }
-                    }
-                    
-                    // 不要取消原始行为，只添加额外功能
-                    cir.setReturnValue(InteractionResult.SUCCESS);
-                }
+                
+                // 不要取消原始行为，只添加额外功能
+                cir.setReturnValue(InteractionResult.SUCCESS);
             }
         } catch (Exception e) {
             LOGGER.warning("Error in Villager_aiMixin.onMobInteract: " + e.getMessage());
@@ -395,8 +385,8 @@ public class Villager_aiMixin {
                     BlockPos currentPos = startPos.offset(x, y, z);
                     
                     // 检查方块是否在世界边界内
-                    if (currentPos.getY() < serverLevel.getMinBuildHeight() || 
-                        currentPos.getY() > serverLevel.getMaxBuildHeight()) {
+                    if (currentPos.getY() < serverLevel.getMinY() || 
+                        currentPos.getY() > serverLevel.getMaxY()) {
                         continue;
                     }
                     
@@ -427,64 +417,7 @@ public class Villager_aiMixin {
         return pos; // 如果已经是床头，直接返回
     }
     
-    // 处理村民上下矿车的逻辑
-    @Inject(method = "tick", at = @At("HEAD"), remap = true)
-    private void onTickHead(CallbackInfo ci) {
-        try {
-            // 检查总控开关
-            if (!YBSOwnSettings.ybsMasterSwitch) {
-                return;
-            }
-            // 当基本功能模式开启时，或者限制村民只能乘坐矿车时，保留村民上下矿车的功能
-            // 如果禁用了村民移动功能，则不执行任何移动相关的逻辑
-            if (!YBSOwnSettings.disableVillagerMovement && (YBSSimpleSettings.villagerBasicFunctionOnly || YBSSimpleSettings.VilliagerCanOnlyRideMinecart)) {
-                Villager villager = (Villager)(Object)this;
-                Level level = villager.level();
-                
-                if (level instanceof ServerLevel serverLevel) {
-                    // 处理村民进入矿车的逻辑
-                    if (!villager.isPassenger() && villager.isAlive() && !villager.isSleeping() && level.getGameTime() % 40 == 0) {
-                        // 搜索附近的矿车
-                        AABB searchBox = villager.getBoundingBox().inflate(2.0D);
-                        for (AbstractMinecart minecart : level.getEntitiesOfClass(AbstractMinecart.class, searchBox)) {
-                            if (minecart.getPassengers().isEmpty()) {
-                                // 尝试让村民进入矿车
-                                if (villager.startRiding(minecart)) {
-                                    LOGGER.info("Villager " + villager.getUUID() + " entered minecart at " + minecart.blockPosition());
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    
-                    // 处理村民离开矿车的逻辑
-                    if (villager.isPassenger() && villager.getVehicle() instanceof AbstractMinecart minecart) {
-                        // 如果矿车停止移动一段时间，让村民下车
-                        Vec3 motion = minecart.getDeltaMovement();
-                        double speedSqr = motion.x * motion.x + motion.z * motion.z;
-                        if (speedSqr < 0.001D && level.getGameTime() % 100 == 0) {
-                            // 检查矿车周围是否有需要村民离开的原因（如前方有障碍或目的地）
-                            BlockPos minecartPos = minecart.blockPosition();
-                            BlockPos exitPos = minecartPos.above();
-                            
-                            // 确保下车位置是安全的
-                            if (level.isEmptyBlock(exitPos) && level.isEmptyBlock(exitPos.above())) {
-                                villager.stopRiding();
-                                // 确保村民被传送到正确的位置
-                                    // 如果禁用了村民移动功能，则不执行moveTo
-                                    if (!YBSOwnSettings.disableVillagerMovement) {
-                                        villager.moveTo(exitPos.getX() + 0.5D, exitPos.getY(), exitPos.getZ() + 0.5D, villager.getYRot(), villager.getXRot());
-                                    }
-                                LOGGER.info("Villager " + villager.getUUID() + " exited minecart at " + minecartPos);
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.warning("Error in Villager_aiMixin.onTickHead (minecart handling): " + e.getMessage());
-        }
-    }
+    // 处理村民上下矿车的逻辑已移除，根据新的村民优化设置，村民不再需要乘坐矿车的功能
     
     // 处理夜晚自动去绑定床睡觉的逻辑
     @Inject(method = "tick", at = @At("TAIL"), remap = true)
@@ -493,14 +426,6 @@ public class Villager_aiMixin {
             // 检查总控开关
             if (!YBSOwnSettings.ybsMasterSwitch) {
                 return;
-            }
-            // 当基本功能模式开启时，禁用村民AI优化
-            if (YBSSimpleSettings.villagerBasicFunctionOnly) {
-                // 强制关闭AI优化
-                if (YBSOwnSettings.VilliagerBrainCut) {
-                    YBSOwnSettings.VilliagerBrainCut = false;
-                    LOGGER.info("Villager AI optimization disabled due to basic function only mode");
-                }
             }
             
             // 处理夜晚自动去绑定床睡觉的逻辑
@@ -528,9 +453,8 @@ public class Villager_aiMixin {
                                     try {
                                         // 确保村民在绑定床的附近
                                         double distanceToBed = villager.distanceToSqr(fullBedPos.getX() + 0.5D, fullBedPos.getY(), fullBedPos.getZ() + 0.5D);
-                                         
+                                          
                                         // 如果村民离床较远，先让他们移动到床边
-                                        // 即使禁用了村民移动功能，夜间寻床的功能仍然可用
                                         if (distanceToBed > 2.0D) {
                                             // 设置村民的目标位置为床边
                                             villager.getNavigation().moveTo(fullBedPos.getX() + 0.5D, fullBedPos.getY(), fullBedPos.getZ() + 0.5D, 1.0D);
@@ -540,7 +464,7 @@ public class Villager_aiMixin {
                                             double footX = footPos.getX() + 0.5D;
                                             double footZ = footPos.getZ() + 0.5D;
                                             villager.getLookControl().setLookAt(footX, fullBedPos.getY(), footZ);
-                                              
+                                               
                                             // 让村民尝试睡觉
                                             villager.startSleeping(fullBedPos);
                                             LOGGER.info("Villager " + villagerUUID + " went to sleep in their bound bed at " + fullBedPos);
