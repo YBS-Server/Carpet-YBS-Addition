@@ -1,8 +1,31 @@
+/*
+ * This file is part of the Carpet YBS Extension project, licensed under the
+ * GNU Lesser General Public License v3.0
+ *
+ * Copyright (C) 2025  Fallen_Breath and contributors
+ *
+ * Carpet YBS Extension is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Carpet YBS Extension is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with Carpet YBS Extension.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 package carpet_ybs_extension;
 
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.level.Level;
+//#if MC <= 12111
+//$$ import net.minecraft.world.entity.npc.Villager;
+//#else
+import net.minecraft.world.entity.npc.villager.Villager;
+//#endif
 
 import java.util.HashMap;
 import java.util.Map;
